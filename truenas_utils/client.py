@@ -7,6 +7,9 @@ TRUENAS_HOST = os.environ.get("TRUENAS_HOSTNAME", None)
 TRUENAS_APIKEY = os.environ.get("TRUENAS_API_KEY", None)
 TRUENAS_PARENT_DATASET = os.environ.get("TRUENAS_PARENT_DATASET", None)
 VERIFY_SSL = os.environ.get("TRUENAS_VERIFY_SSL", "False").lower() in ["true", "1", "yes"]
+# The legacy websocket API (/websocket) is the default. TrueNAS deprecated it in 25.04 in favour of
+# JSON-RPC 2.0 over /api/current; 25.10 still serves it, but drops some connections.
+USE_JSONRPC_API = os.environ.get("TRUENAS_USE_JSONRPC_API", "False").lower() in ["true", "1", "yes"]
 
 STARFISH_HOSTS = os.environ.get("STARFISH_HOSTS", [])
 GLOBUS_HOSTS = os.environ.get("GLOBUS_HOSTS", [])
@@ -30,11 +33,13 @@ class TrueNASClient:
         hostname=TRUENAS_HOST,
         parent_dataset=TRUENAS_PARENT_DATASET,
         verify_ssl=VERIFY_SSL,
+        use_jsonrpc_api=USE_JSONRPC_API,
     ):
         if api_key is None:
             raise ValueError("API key is required to connect to TrueNas.")
         self.api_key = api_key
-        self.uri = f"wss://{hostname}/websocket"
+        # truenas_api_client picks its legacy client for a URI ending in /websocket, JSON-RPC otherwise
+        self.uri = f"wss://{hostname}/api/current" if use_jsonrpc_api else f"wss://{hostname}/websocket"
         self.parent_dataset = parent_dataset
         self.verify_ssl = verify_ssl
 

@@ -1,2 +1,26 @@
 # truenas-utils
 library used to interact with RT tier 2 storage
+
+## Configuration
+
+`TrueNASClient` takes its settings as arguments, or from these environment variables:
+
+| Variable | Argument | Default |
+|---|---|---|
+| `TRUENAS_HOSTNAME` | `hostname` | |
+| `TRUENAS_API_KEY` | `api_key` | required |
+| `TRUENAS_PARENT_DATASET` | `parent_dataset` | |
+| `TRUENAS_VERIFY_SSL` | `verify_ssl` | `False` |
+| `TRUENAS_USE_JSONRPC_API` | `use_jsonrpc_api` | `False` |
+
+By default the client uses TrueNAS's legacy websocket API, `wss://<host>/websocket`. TrueNAS
+deprecated it in 25.04; 25.10 still serves it, but drops some connections. Set `use_jsonrpc_api`
+to use the JSON-RPC 2.0 API at `wss://<host>/api/current` instead.
+
+## Development
+
+```sh
+uv sync
+uv run pre-commit install
+uv run pytest
+```
