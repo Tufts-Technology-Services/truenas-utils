@@ -88,7 +88,9 @@ class TrueNASClient:
             # Convert the binary string to a list of booleans
             perm = format(int("0o" + perm, 8), "03b")
             perm = [bool(int(p)) for p in perm]
-            return {"tag": tag, "perms": {"READ": perm[0], "WRITE": perm[1], "EXECUTE": perm[2]}}
+            # "default": False makes it an access entry, not a default (inherited) one. TrueNAS 25.10
+            # rejects an entry without it; 24.10 filled it in.
+            return {"tag": tag, "perms": {"READ": perm[0], "WRITE": perm[1], "EXECUTE": perm[2]}, "default": False}
 
         # Convert the unix mode to a binary string
         validate_mode(unix_mode)
