@@ -1,17 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "truenas-utils"
 version = "0.1.1"
 description = "code to abstract working with truenas data platform api"
+readme = "README.md"
 authors = [{name="Chris Barnett", email="Christopher.Barnett@tufts.edu"}]
+requires-python = ">=3.10"
 dependencies = [
-    "truenas_api_client@git+https://github.com/truenas/api_client.git",
-    "pydantic>=2.9.1",
-    "pytest>=8.3.1"
+    "truenas_api_client @ git+https://github.com/truenas/api_client.git",
 ]
-requires-python = ">= 3.6"
 
-[build-system]
-requires = [
-    "setuptools >= 59.0",
+[dependency-groups]
+dev = [
+    "pytest>=8.3.1",
 ]
-build-backend = "setuptools.build_meta"
+
+[tool.hatch.metadata]
+# truenas_api_client isn't on PyPI, so it comes from git
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["truenas_utils"]
