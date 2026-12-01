@@ -72,7 +72,13 @@ class TrueNASClient:
 
         def validate_mode(u_mode: str):
             # Check if the unix mode is a valid octal number
-            if type(u_mode) != str or not u_mode.isdigit() or int(u_mode) < 0 or int(u_mode) > 777 or len(u_mode) != 3:
+            if (
+                not isinstance(u_mode, str)
+                or not u_mode.isdigit()
+                or int(u_mode) < 0
+                or int(u_mode) > 777
+                or len(u_mode) != 3
+            ):
                 raise ValueError("Invalid unix mode. Must be a 3 digit numeric string between 000 and 777.")
             elif int(u_mode[1]) > 7 or int(u_mode[2]) > 7:
                 raise ValueError("Invalid unix mode. Must be a 3 digit numeric string with each digit between 0 and 7.")
