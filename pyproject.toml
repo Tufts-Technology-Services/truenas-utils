@@ -15,7 +15,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pre-commit>=4.6.2",
+    # Not on 3.10: pre-commit needs filelock, whose fixed releases need 3.11+
+    "pre-commit>=4.6.2; python_version >= '3.11'",
     "pytest>=8.3.1",
     "ruff>=0.11.4",
 ]
