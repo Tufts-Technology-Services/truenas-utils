@@ -11,4 +11,6 @@ def truenas_client():
     client.starfish_hosts = ["192.0.2.10"]
     client.globus_hosts = ["192.0.2.20"]
     client.gateway_hosts = ["192.0.2.30"]
+    # whatever TRUENAS_EXPOSE_SNAPSHOTS says where the tests run
+    client.expose_snapshots_on = []
     return client

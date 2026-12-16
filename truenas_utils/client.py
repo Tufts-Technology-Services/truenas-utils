@@ -16,6 +16,15 @@ GLOBUS_HOSTS = os.environ.get("GLOBUS_HOSTS", [])
 GATEWAY_HOSTS = os.environ.get("GATEWAY_HOSTS", [])
 
 
+# the kinds of NFS share create_project_share makes, by the comment it gives each
+SHARE_KINDS = ("starfish", "globus", "gateway")
+
+
+def expose_snapshots_from_env():
+    """The share kinds named in TRUENAS_EXPOSE_SNAPSHOTS, a comma-separated list."""
+    return [kind.strip() for kind in os.environ.get("TRUENAS_EXPOSE_SNAPSHOTS", "").split(",") if kind.strip()]
+
+
 def require_share_hosts(hosts, share_kind: str):
     """Refuse an NFS share with no hosts: without hosts or networks, TrueNAS exports it to any machine
     that can reach it. Raised before anything is sent, so no half-made share is left behind."""
@@ -33,6 +42,17 @@ class TrueNASClient:
     starfish_hosts: list[str] = STARFISH_HOSTS
     globus_hosts: list[str] = GLOBUS_HOSTS
     gateway_hosts: list[str] = GATEWAY_HOSTS
+
+    # the kinds of share (create_project_share's starfish, globus and gateway shares) whose NFS export
+    # includes the dataset's snapshots, under .zfs/snapshot: expose_snapshots, a TrueNAS Enterprise feature
+    expose_snapshots_on: list[str] = expose_snapshots_from_env()
+
+    def snapshot_share_options(self, share_kind: str) -> dict:
+        """The NFS share fields that expose snapshots on a share_kind share, if expose_snapshots_on names it."""
+        unknown = sorted(set(self.expose_snapshots_on) - set(SHARE_KINDS))
+        if unknown:
+            raise ValueError(f"expose_snapshots_on names share kinds that don't exist: {unknown}")
+        return {"expose_snapshots": True} if share_kind in self.expose_snapshots_on else {}
 
     def __init__(
         self,
@@ -133,6 +153,7 @@ class TrueNASClient:
                 "maproot_user": "root",
                 "maproot_group": "wheel",
                 "comment": "starfish",
+                **self.snapshot_share_options("starfish"),
                 "ro": read_only,
             },
         )
@@ -150,6 +171,7 @@ class TrueNASClient:
                 "security": ["SYS"],
                 "hosts": hosts,
                 "comment": "globus",
+                **self.snapshot_share_options("globus"),
             },
         )
         if send:
@@ -166,6 +188,7 @@ class TrueNASClient:
                 "security": ["SYS"],
                 "hosts": hosts,
                 "comment": "gateway",
+                **self.snapshot_share_options("gateway"),
             },
         )
         if send:
