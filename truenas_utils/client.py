@@ -290,6 +290,9 @@ class TrueNASClient:
             f"{self.parent_dataset}/{project_name}",
             {"acltype": "NFSV4", "aclmode": "PASSTHROUGH"},
         )
+        # TrueNAS 25.10 rebuilds the ACL from the mode (755) on that switch, dropping the 770 ACL set above
+        # (24.10 kept it). Setting the mode now gives the NFSv4 ACL for 770: group read-write, others nothing.
+        self.__send_job("filesystem.setperm", {"path": project_path.as_posix(), "mode": "770"})
 
     def get_share_info(self, share_path: str):
         """
