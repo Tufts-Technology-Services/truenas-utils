@@ -16,6 +16,13 @@ GLOBUS_HOSTS = os.environ.get("GLOBUS_HOSTS", [])
 GATEWAY_HOSTS = os.environ.get("GATEWAY_HOSTS", [])
 
 
+def require_share_hosts(hosts, share_kind: str):
+    """Refuse an NFS share with no hosts: without hosts or networks, TrueNAS exports it to any machine
+    that can reach it. Raised before anything is sent, so no half-made share is left behind."""
+    if not hosts:
+        raise ValueError(f"The {share_kind} NFS share has no hosts, so it would be open to any machine")
+
+
 class TrueNASClient:
     """
     A client to interact with the TrueNas API.
@@ -116,6 +123,7 @@ class TrueNASClient:
         return self.__get("filesystem.getacl", project_path.as_posix())
 
     def create_starfish_share(self, project_path: Path, hosts: list[str], read_only: bool = True, send: bool = False):
+        require_share_hosts(hosts, "starfish")
         obj = (
             "sharing.nfs.create",
             {
@@ -134,6 +142,7 @@ class TrueNASClient:
             return obj
 
     def create_globus_share(self, project_path: Path, hosts: list[str], send: bool = False):
+        require_share_hosts(hosts, "globus")
         obj = (
             "sharing.nfs.create",
             {
@@ -149,6 +158,7 @@ class TrueNASClient:
             return obj
 
     def create_login_share(self, project_path: Path, hosts: list[str], send: bool = False):
+        require_share_hosts(hosts, "gateway")
         obj = (
             "sharing.nfs.create",
             {
