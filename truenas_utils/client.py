@@ -56,9 +56,12 @@ def clean_project_name(project_name: str, parent_dataset: str) -> str:
 
 
 def validate_folder_mode(mode: str):
-    """Refuse a mode that isn't three or four octal digits, e.g. "770" or "2770"."""
-    if not isinstance(mode, str) or len(mode) not in (3, 4) or any(c not in "01234567" for c in mode):
-        raise ValueError(f"Invalid folder mode {mode!r}: it must be three or four octal digits, e.g. '2770'.")
+    """Refuse a mode that isn't three octal digits, e.g. "770". TrueNAS 25.10 takes only 000 to 777 on mkdir
+    and setperm, so no setgid, setuid or sticky bit; refused here before a folder is made."""
+    if not isinstance(mode, str) or len(mode) != 3 or any(c not in "01234567" for c in mode):
+        raise ValueError(
+            f"Invalid folder mode {mode!r}: it must be three octal digits, e.g. '770' (TrueNAS takes 000 to 777)."
+        )
 
 
 class TrueNASClient:
@@ -361,7 +364,7 @@ class TrueNASClient:
 
     def create_folder(self, folder_name: str, uid: int, gid: int, mode: str) -> dict:
         """Make folder_name, a plain folder (not a dataset) directly under the parent dataset, and give
-        it the owner, group and mode (three or four octal digits, e.g. "2770"). Returns its stat;
+        it the owner, group and mode (three octal digits, e.g. "770"). Returns its stat;
         raises FolderSettingsError if TrueNAS didn't set what was asked for."""
         validate_folder_mode(mode)
         path = self.folder_path(folder_name).as_posix()
