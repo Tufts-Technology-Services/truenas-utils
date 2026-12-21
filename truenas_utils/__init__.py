@@ -1,3 +1,3 @@
-from truenas_utils.client import TrueNASClient
+from truenas_utils.client import FolderSettingsError, TrueNASClient, clean_project_name
 
-__all__ = ["TrueNASClient"]
+__all__ = ["FolderSettingsError", "TrueNASClient", "clean_project_name"]

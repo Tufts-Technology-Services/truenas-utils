@@ -28,6 +28,16 @@ By default the client uses TrueNAS's legacy websocket API, `wss://<host>/websock
 deprecated it in 25.04; 25.10 still serves it, but drops some connections. Set `use_jsonrpc_api`
 to use the JSON-RPC 2.0 API at `wss://<host>/api/current` instead.
 
+## Folders
+
+Some storage is a plain folder inside a dataset, not a dataset of its own: no quota, and no NFS
+shares, since the parent dataset's shares cover it. `create_folder(name, uid, gid, mode)` makes
+`/mnt/<parent_dataset>/<name>` (mode 700 at first), sets its owner, group and mode with
+`filesystem.setperm` (`mode` is three octal digits: TrueNAS takes only 000 to 777, so the API can't
+set the setgid bit), then reads it back and raises `FolderSettingsError` if any of the three isn't
+what was asked for. `get_folder_info(name)` returns the folder's `filesystem.stat`, or `None` if it doesn't exist. Both
+take only a name directly under the parent dataset.
+
 ## Development
 
 ```sh

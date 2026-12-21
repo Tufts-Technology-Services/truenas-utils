@@ -1,7 +1,9 @@
+import errno
 import os
 from pathlib import Path
 
 from truenas_api_client import Client
+from truenas_api_client.exc import ClientException
 
 TRUENAS_HOST = os.environ.get("TRUENAS_HOSTNAME", None)
 TRUENAS_APIKEY = os.environ.get("TRUENAS_API_KEY", None)
@@ -30,6 +32,36 @@ def require_share_hosts(hosts, share_kind: str):
     that can reach it. Raised before anything is sent, so no half-made share is left behind."""
     if not hosts:
         raise ValueError(f"The {share_kind} NFS share has no hosts, so it would be open to any machine")
+
+
+class FolderSettingsError(Exception):
+    """A folder create_folder made doesn't have the owner, group or mode it was asked for."""
+
+
+def clean_project_name(project_name: str, parent_dataset: str) -> str:
+    """The name of a project directly under parent_dataset, from a bare name or a path to it.
+    Raises ValueError for an empty name, or one that would reach anywhere but one level under the parent."""
+    # handle case where project name includes parent dataset path, e.g. "pool/dataset/project_name"
+    if project_name.startswith(f"{parent_dataset}/"):
+        project_name = project_name.split(f"{parent_dataset}/")[1]
+    if project_name.startswith(f"/mnt/{parent_dataset}/"):
+        project_name = project_name.split(f"/mnt/{parent_dataset}/")[1]
+    project_name = project_name.strip("/").strip()
+    # validate that project name is not empty and does not contain invalid characters
+    if not project_name or project_name in (".", ".."):
+        raise ValueError("Project name cannot be empty, . or ..")
+    if any(c in project_name for c in ["/", "\\", ":", "*", "?", '"', "<", ">", "|", " "]):
+        raise ValueError('Project name cannot contain any of the following characters: / \\ : * ? " < > | <space>')
+    return project_name
+
+
+def validate_folder_mode(mode: str):
+    """Refuse a mode that isn't three octal digits, e.g. "770". TrueNAS 25.10 takes only 000 to 777 on mkdir
+    and setperm, so no setgid, setuid or sticky bit; refused here before a folder is made."""
+    if not isinstance(mode, str) or len(mode) != 3 or any(c not in "01234567" for c in mode):
+        raise ValueError(
+            f"Invalid folder mode {mode!r}: it must be three octal digits, e.g. '770' (TrueNAS takes 000 to 777)."
+        )
 
 
 class TrueNASClient:
@@ -269,17 +301,7 @@ class TrueNASClient:
         # Set owners (chown)
         # Set permissions (chmod)
         """
-        # handle case where project name includes parent dataset path, e.g. "pool/dataset/project_name"
-        if project_name.startswith(f"{self.parent_dataset}/"):
-            project_name = project_name.split(f"{self.parent_dataset}/")[1]
-        if project_name.startswith(f"/mnt/{self.parent_dataset}/"):
-            project_name = project_name.split(f"/mnt/{self.parent_dataset}/")[1]
-        project_name = project_name.strip("/").strip()
-        # validate that project name is not empty and does not contain invalid characters
-        if not project_name:
-            raise ValueError("Project name cannot be empty.")
-        if any(c in project_name for c in ["/", "\\", ":", "*", "?", '"', "<", ">", "|", " "]):
-            raise ValueError('Project name cannot contain any of the following characters: / \\ : * ? " < > | <space>')
+        project_name = clean_project_name(project_name, self.parent_dataset)
         project_path = Path(f"/mnt/{self.parent_dataset}") / project_name
 
         # Create the dataset and share
@@ -326,6 +348,39 @@ class TrueNASClient:
         # TrueNAS 25.10 rebuilds the ACL from the mode (755) on that switch, dropping the 770 ACL set above
         # (24.10 kept it). Setting the mode now gives the NFSv4 ACL for 770: group read-write, others nothing.
         self.__send_job("filesystem.setperm", {"path": project_path.as_posix(), "mode": "770"})
+
+    def folder_path(self, folder_name: str) -> Path:
+        """The path of folder_name, directly under the parent dataset."""
+        return Path(f"/mnt/{self.parent_dataset}") / clean_project_name(folder_name, self.parent_dataset)
+
+    def get_folder_info(self, folder_name: str):
+        """filesystem.stat of folder_name, or None if it doesn't exist."""
+        try:
+            return self.__get("filesystem.stat", self.folder_path(folder_name).as_posix())
+        except ClientException as e:
+            if e.errno == errno.ENOENT:
+                return None
+            raise
+
+    def create_folder(self, folder_name: str, uid: int, gid: int, mode: str) -> dict:
+        """Make folder_name, a plain folder (not a dataset) directly under the parent dataset, and give
+        it the owner, group and mode (three octal digits, e.g. "770"). Returns its stat;
+        raises FolderSettingsError if TrueNAS didn't set what was asked for."""
+        validate_folder_mode(mode)
+        path = self.folder_path(folder_name).as_posix()
+        # made 700 so nobody else can see into it before setperm gives it its owner, group and mode
+        self.__send_calls([("filesystem.mkdir", {"path": path, "options": {"mode": "700"}})])
+        self.__send_job("filesystem.setperm", {"path": path, "mode": mode, "uid": uid, "gid": gid})
+
+        stat = self.__get("filesystem.stat", path)
+        # st_mode carries the file type bits too
+        found = (stat["uid"], stat["gid"], stat["mode"] & 0o7777)
+        if found != (uid, gid, int(mode, 8)):
+            raise FolderSettingsError(
+                f"{path} has owner {found[0]}, group {found[1]}, mode {found[2]:o}; "
+                f"asked for owner {uid}, group {gid}, mode {mode}"
+            )
+        return stat
 
     def get_share_info(self, share_path: str):
         """
